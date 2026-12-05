@@ -37,7 +37,7 @@ function renderSidebar() {
   const tabs = [
     ['panel', '📊', 'Panel general'], ['empresas', '🏭', 'Empresas'],
     ['trabajadores', '👷', 'Trabajadores'], ['documentos', '📋', 'Documentos SST'],
-    ['evaluacion', '📝', 'Evaluación de Cumplimiento'], // NUEVO MÓDULO
+    ['evaluacion', '📝', 'Evaluación de Cumplimiento'], 
     ['autorizaciones', '🛡️', 'Autorizaciones'], ['requisitos', '⚙️', 'Requisitos'],
     ['configuracion', '⚙️', 'Configuración']
   ];
@@ -45,7 +45,6 @@ function renderSidebar() {
   nav.innerHTML = tabs
     .filter(([id]) => {
       if (sesion.rol === 'admin') return true;
-      // Las contratas no ven evaluación, empresas, requisitos ni config
       return !['empresas', 'requisitos', 'configuracion', 'evaluacion'].includes(id); 
     })
     .map(([id, icon, label]) => `<button class="nav ${currentTab === id ? 'active' : ''}" onclick="switchTab('${id}')"><span>${icon}</span> ${label}</button>`)
@@ -288,14 +287,15 @@ async function renderTab(tab) {
       </div>
       
       <div class="card" id="tabla-requisitos" style="display:none;">
-        <h2>Verificación de Requisitos</h2>
+        <h2>Verificación de Requisitos (Indicador IC)</h2>
+        <p style="margin-bottom:15px; font-size:14px; color:#666;">Marque el porcentaje de cumplimiento del documento. Si no aplica, marque la casilla NA. <strong>Fórmula: Requisitos Incumplidos / Total Evaluado × 100.</strong></p>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Requisito</th><th>Estado</th><th>Observación</th></tr></thead>
+            <thead><tr><th>Requisito</th><th>¿No Aplica? (NA)</th><th>Nivel de Cumplimiento</th><th>Observación</th></tr></thead>
             <tbody id="cuerpo-requisitos"></tbody>
           </table>
         </div>
-        <button id="btn-guardar-evaluacion" style="margin-top:20px; padding:10px 20px; background:var(--primary-green); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Guardar Evaluación y Calcular</button>
+        <button id="btn-guardar-evaluacion" style="margin-top:20px; padding:10px 20px; background:var(--primary-green); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Calcular IC y Guardar</button>
       </div>
 
       <div class="card" id="resultado-evaluacion" style="display:none;">
@@ -324,16 +324,15 @@ async function renderTab(tab) {
         reqs = data.map(r => r.requisito);
       }
       
-      document.getElementById('cuerpo-requisitos').innerHTML = reqs.map(req => `
+      document.getElementById('cuerpo-requisitos').innerHTML = reqs.map((req, index) => `
         <tr>
           <td>${req}</td>
+          <td style="text-align:center;"><input type="checkbox" class="na-req" id="na-${index}" onchange="document.getElementById('porc-${index}').disabled = this.checked"></td>
           <td>
-            <select class="estado-req" data-req="${req}">
-              <option value="Aprobado">Aprobado</option>
-              <option value="Observado">Observado</option>
-              <option value="Pendiente">Pendiente</option>
-              <option value="Vencido">Vencido</option>
-              <option value="No Aplica">No Aplica</option>
+            <select class="porc-req" id="porc-${index}" data-req="${req}">
+              <option value="100">Cumplido (100%)</option>
+              <option value="50">Parcial (50%)</option>
+              <option value="0">Incumplido (0%)</option>
             </select>
           </td>
           <td><input type="text" class="obs-req" data-req="${req}" placeholder="Opcional"></td>
@@ -356,30 +355,43 @@ async function renderTab(tab) {
       
       if (!empId || !trabId || !prevencionista) return alert('Complete todos los campos');
 
-      const selects = document.querySelectorAll('.estado-req');
-      let totalAplicables = 0;
-      let incumplidos = 0;
+      const selects = document.querySelectorAll('.porc-req');
+      const obs = document.querySelectorAll('.obs-req');
+      const nas = document.querySelectorAll('.na-req');
+      
+      let totalEvaluados = 0; 
+      let incumplidos = 0;    
       let detalles = [];
 
-      selects.forEach(sel => {
-        const estado = sel.value;
-        const req = sel.getAttribute('data-req');
-        const obs = document.querySelector(`.obs-req[data-req="${req}"]`).value;
+      selects.forEach((select, index) => {
+        const esNA = nas[index].checked;
+        const porcentaje = parseInt(select.value);
+        const req = select.getAttribute('data-req');
+        const observacion = obs[index].value;
         
-        if (estado !== 'No Aplica') {
-          totalAplicables++;
-          if (estado !== 'Aprobado') incumplidos++;
+        if (!esNA) {
+          totalEvaluados++;
+          if (porcentaje < 100) {
+            incumplidos++;
+          }
         }
-        detalles.push({ requisito: req, estado, observacion: obs });
+        
+        detalles.push({ 
+          requisito: req, 
+          estado: esNA ? 'No Aplica' : (porcentaje === 100 ? 'Aprobado' : 'Incumplido'),
+          porcentaje: porcentaje,
+          observacion 
+        });
       });
 
-      const cumplimiento = totalAplicables > 0 ? ((totalAplicables - incumplidos) / totalAplicables) * 100 : 0;
-      const incumplimiento = totalAplicables > 0 ? (incumplidos / totalAplicables) * 100 : 0;
+      // APLICAMOS FÓRMULA IC: (Incumplidos / Total Evaluados) * 100
+      const ic = totalEvaluados > 0 ? (incumplidos / totalEvaluados) * 100 : 0;
+      const cumplimiento = 100 - ic; 
 
       const { data: evalGuardada, error } = await db.from('evaluaciones').insert([{
         empresa_id: empId, trabajador_id: trabId, actividad: actividadEmpresa,
         fecha_evaluacion: fecha, prevencionista, 
-        porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: incumplimiento
+        porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: ic
       }]).select().single();
 
       if (error) return alert('Error al guardar: ' + error.message);
@@ -398,12 +410,11 @@ async function renderTab(tab) {
         <p><strong>Fecha:</strong> ${fecha}</p>
         <p><strong>Prevencionista:</strong> ${prevencionista}</p>
         <hr style="margin:15px 0;">
-        <p><strong>Total requisitos aplicables:</strong> ${totalAplicables}</p>
-        <p><strong>Aprobados:</strong> ${totalAplicables - incumplidos}</p>
-        <p><strong>Incumplidos:</strong> ${incumplidos}</p>
-        <h3 style="color:var(--primary-green);">Cumplimiento: ${cumplimiento.toFixed(1)}%</h3>
-        <h3 style="color:var(--primary-red);">Incumplimiento: ${incumplimiento.toFixed(1)}%</h3>
-        <p style="margin-top:10px;"><em>Meta del proyecto: Reducir el incumplimiento a un 20%.</em></p>
+        <p><strong>Total Evaluado:</strong> ${totalEvaluados} (de los 8 requisitos)</p>
+        <p><strong>Requisitos Incumplidos:</strong> ${incumplidos}</p>
+        <h3 style="color:var(--primary-red);">Índice de Incumplimiento (IC): ${ic.toFixed(1)}%</h3>
+        <h3 style="color:var(--primary-green);">Nivel de Cumplimiento: ${cumplimiento.toFixed(1)}%</h3>
+        <p style="margin-top:10px;"><em>Meta del proyecto: Reducir el IC a un 20%.</em></p>
         <div style="margin-top:40px; display:flex; justify-content:space-between;">
           <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Prevencionista</div>
           <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Jefe SST</div>
