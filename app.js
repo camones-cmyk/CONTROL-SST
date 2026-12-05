@@ -348,12 +348,16 @@ async function renderTab(tab) {
       const trabId = selectTrabajador.value;
       const fecha = document.getElementById('eval-fecha').value;
       const prevencionista = document.getElementById('eval-prevencionista').value;
+      
+      // Validación robusta
+      if (!empId) return alert('Por favor, selecciona una empresa.');
+      if (!trabId) return alert('Por favor, selecciona un trabajador.');
+      if (!prevencionista.trim()) return alert('Por favor, escribe el nombre del prevencionista.');
+
       const nombreEmpresa = empresas.find(e => e.id == empId)?.nombre;
       const nombreTrabajador = trabajadores.find(t => t.id == trabId)?.nombre;
       const dniTrabajador = trabajadores.find(t => t.id == trabId)?.dni;
       const actividadEmpresa = empresas.find(e => e.id == empId)?.actividad;
-      
-      if (!empId || !trabId || !prevencionista) return alert('Complete todos los campos');
 
       const selects = document.querySelectorAll('.porc-req');
       const obs = document.querySelectorAll('.obs-req');
@@ -384,8 +388,10 @@ async function renderTab(tab) {
         });
       });
 
+      if (totalEvaluados === 0) return alert('Debes evaluar al menos un requisito (no todos pueden ser "No Aplica").');
+
       // APLICAMOS FÓRMULA IC: (Incumplidos / Total Evaluados) * 100
-      const ic = totalEvaluados > 0 ? (incumplidos / totalEvaluados) * 100 : 0;
+      const ic = (incumplidos / totalEvaluados) * 100;
       const cumplimiento = 100 - ic; 
 
       const { data: evalGuardada, error } = await db.from('evaluaciones').insert([{
@@ -394,7 +400,7 @@ async function renderTab(tab) {
         porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: ic
       }]).select().single();
 
-      if (error) return alert('Error al guardar: ' + error.message);
+      if (error) return alert('Error al guardar en base de datos: ' + error.message);
 
       await db.from('evaluacion_detalle').insert(detalles.map(d => ({ evaluacion_id: evalGuardada.id, ...d })));
 
