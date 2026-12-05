@@ -198,7 +198,7 @@ async function renderTab(tab) {
 
       const { data: empresa } = await db.from('empresas').select('actividad').eq('id', empresaId).single();
       let reqs = [];
-      if (empresa.actividad === 'Todas las actividades') {
+      if (empresa.actividad === 'Todas las actividades' || !empresa.actividad) {
         const { data } = await db.from('matriz_requisitos').select('requisito');
         reqs = [...new Set(data.map(r => r.requisito))];
       } else {
@@ -316,7 +316,7 @@ async function renderTab(tab) {
       
       const emp = empresas.find(e => e.id == empId);
       let reqs = [];
-      if (emp.actividad === 'Todas las actividades') {
+      if (emp.actividad === 'Todas las actividades' || !emp.actividad) {
         const { data } = await db.from('matriz_requisitos').select('requisito');
         reqs = [...new Set(data.map(r => r.requisito))];
       } else {
@@ -349,7 +349,6 @@ async function renderTab(tab) {
       const fecha = document.getElementById('eval-fecha').value;
       const prevencionista = document.getElementById('eval-prevencionista').value;
       
-      // Validación robusta
       if (!empId) return alert('Por favor, selecciona una empresa.');
       if (!trabId) return alert('Por favor, selecciona un trabajador.');
       if (!prevencionista.trim()) return alert('Por favor, escribe el nombre del prevencionista.');
@@ -357,7 +356,7 @@ async function renderTab(tab) {
       const nombreEmpresa = empresas.find(e => e.id == empId)?.nombre;
       const nombreTrabajador = trabajadores.find(t => t.id == trabId)?.nombre;
       const dniTrabajador = trabajadores.find(t => t.id == trabId)?.dni;
-      const actividadEmpresa = empresas.find(e => e.id == empId)?.actividad;
+      const actividadEmpresa = empresas.find(e => e.id == empId)?.actividad || 'No asignada';
 
       const selects = document.querySelectorAll('.porc-req');
       const obs = document.querySelectorAll('.obs-req');
@@ -390,7 +389,6 @@ async function renderTab(tab) {
 
       if (totalEvaluados === 0) return alert('Debes evaluar al menos un requisito (no todos pueden ser "No Aplica").');
 
-      // APLICAMOS FÓRMULA IC: (Incumplidos / Total Evaluados) * 100
       const ic = (incumplidos / totalEvaluados) * 100;
       const cumplimiento = 100 - ic; 
 
