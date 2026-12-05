@@ -22,9 +22,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  document.getElementById('btn-reset').addEventListener('click', () => {
-    location.reload(); 
-  });
+  document.getElementById('btn-reset').addEventListener('click', () => location.reload());
 });
 
 function iniciarApp(tabInicial) {
@@ -39,6 +37,7 @@ function renderSidebar() {
   const tabs = [
     ['panel', '📊', 'Panel general'], ['empresas', '🏭', 'Empresas'],
     ['trabajadores', '👷', 'Trabajadores'], ['documentos', '📋', 'Documentos SST'],
+    ['evaluacion', '📝', 'Evaluación de Cumplimiento'], // NUEVO MÓDULO
     ['autorizaciones', '🛡️', 'Autorizaciones'], ['requisitos', '⚙️', 'Requisitos'],
     ['configuracion', '⚙️', 'Configuración']
   ];
@@ -46,7 +45,8 @@ function renderSidebar() {
   nav.innerHTML = tabs
     .filter(([id]) => {
       if (sesion.rol === 'admin') return true;
-      return id !== 'empresas' && id !== 'requisitos' && id !== 'configuracion'; 
+      // Las contratas no ven evaluación, empresas, requisitos ni config
+      return !['empresas', 'requisitos', 'configuracion', 'evaluacion'].includes(id); 
     })
     .map(([id, icon, label]) => `<button class="nav ${currentTab === id ? 'active' : ''}" onclick="switchTab('${id}')"><span>${icon}</span> ${label}</button>`)
     .join('') + `<div class="side-note">Agro Industrial Paramonga S.A.</div>`;
@@ -64,7 +64,7 @@ const ACTIVIDADES = [
 ];
 
 async function renderTab(tab) {
-  const titles = { panel: 'Panel general', empresas: 'Empresas contratistas', trabajadores: 'Trabajadores', documentos: 'Documentos SST', autorizaciones: 'Autorización de ingreso', requisitos: 'Requisitos SST', configuracion: 'Configuración' };
+  const titles = { panel: 'Panel general', empresas: 'Empresas contratistas', trabajadores: 'Trabajadores', documentos: 'Documentos SST', evaluacion: 'Evaluación de Cumplimiento', autorizaciones: 'Autorizaciones', requisitos: 'Requisitos SST', configuracion: 'Configuración' };
   document.getElementById('page-title').textContent = titles[tab] || 'Panel';
   const container = document.getElementById('tab-content');
   container.innerHTML = '<p>Cargando datos...</p>';
@@ -119,15 +119,7 @@ async function renderTab(tab) {
   } 
   
   else if (tab === 'trabajadores') {
-    let empresas = [];
-    if (sesion.rol === 'admin') {
-      const { data } = await db.from('empresas').select('*');
-      empresas = data;
-    } else {
-      const { data } = await db.from('empresas').select('*').eq('ruc', sesion.ruc);
-      empresas = data;
-    }
-    
+    let empresas = sesion.rol === 'admin' ? (await db.from('empresas').select('*')).data : (await db.from('empresas').select('*').eq('ruc', sesion.ruc)).data;
     if(!empresas || empresas.length === 0) return container.innerHTML = `<p>No se encontró tu empresa.</p>`;
 
     const opcionesEmpresas = empresas.map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
@@ -137,7 +129,6 @@ async function renderTab(tab) {
       <div class="card">
         <h2>Gestión de Trabajadores</h2>
         ${sesion.rol === 'admin' ? `<label>Seleccionar Empresa: <select id="select-empresa" style="margin-bottom:15px; padding:8px;">${opcionesEmpresas}</select></label>` : `<p>Empresa: <strong>${empActiva.nombre}</strong></p>`}
-        
         <div style="margin-top:20px; padding:15px; background:#f9f9f9; border-radius:8px; border: 1px solid #ddd;">
           <h3>Registrar nuevo trabajador</h3>
           <form class="form" id="form-trabajador" style="margin-top:10px;">
@@ -148,7 +139,6 @@ async function renderTab(tab) {
           </form>
         </div>
       </div>
-
       <div class="card" style="margin-top:20px;">
         <h2>Lista de Trabajadores</h2>
         <div id="lista-trabajadores"><p>Cargando...</p></div>
@@ -156,23 +146,12 @@ async function renderTab(tab) {
     `;
 
     async function cargarTrabajadores(empresaId) {
-      const { data: trabajadores, error } = await db.from('trabajadores').select('*').eq('empresa_id', empresaId);
+      const { data: trabajadores } = await db.from('trabajadores').select('*').eq('empresa_id', empresaId);
       const div = document.getElementById('lista-trabajadores');
-      
-      if (error) return div.innerHTML = `<p>Error: ${error.message}</p>`;
-      
-      if (trabajadores.length === 0) {
-        div.innerHTML = `<p>No hay trabajadores registrados aún.</p>`;
-      } else {
-        div.innerHTML = `
-          <table>
-            <thead><tr><th>Nombre</th><th>DNI</th><th>Puesto</th></tr></thead>
-            <tbody>
-              ${trabajadores.map(t => `<tr><td>${t.nombre}</td><td>${t.dni}</td><td>${t.puesto}</td></tr>`).join('')}
-            </tbody>
-          </table>
-        `;
-      }
+      div.innerHTML = trabajadores.length === 0 ? `<p>No hay trabajadores registrados aún.</p>` : `
+        <div class="table-wrap"><table><thead><tr><th>Nombre</th><th>DNI</th><th>Puesto</th></tr></thead><tbody>
+          ${trabajadores.map(t => `<tr><td>${t.nombre}</td><td>${t.dni}</td><td>${t.puesto}</td></tr>`).join('')}
+        </tbody></table></div>`;
     }
 
     cargarTrabajadores(empActiva.id);
@@ -180,14 +159,12 @@ async function renderTab(tab) {
     document.getElementById('form-trabajador').addEventListener('submit', async (e) => {
       e.preventDefault();
       let empresaId = sesion.rol === 'admin' ? document.getElementById('select-empresa').value : empActiva.id;
-      
       const { error } = await db.from('trabajadores').insert([{
         empresa_id: empresaId,
         nombre: document.getElementById('trab-nombre').value,
         dni: document.getElementById('trab-dni').value,
         puesto: document.getElementById('trab-puesto').value
       }]);
-
       if (error) alert('Error al guardar: ' + error.message);
       else {
         alert('¡Trabajador registrado!');
@@ -197,24 +174,13 @@ async function renderTab(tab) {
     });
 
     if (sesion.rol === 'admin') {
-      document.getElementById('select-empresa').addEventListener('change', (e) => {
-        cargarTrabajadores(e.target.value);
-      });
+      document.getElementById('select-empresa').addEventListener('change', (e) => cargarTrabajadores(e.target.value));
     }
   }
 
   else if (tab === 'documentos') {
-    let empresas = [];
-    if (sesion.rol === 'admin') {
-      const { data } = await db.from('empresas').select('*');
-      empresas = data;
-    } else {
-      const { data } = await db.from('empresas').select('*').eq('ruc', sesion.ruc);
-      empresas = data;
-    }
-
+    let empresas = sesion.rol === 'admin' ? (await db.from('empresas').select('*')).data : (await db.from('empresas').select('*').eq('ruc', sesion.ruc)).data;
     if(!empresas || empresas.length === 0) return container.innerHTML = `<p>No se encontró tu empresa.</p>`;
-    
     const empActiva = empresas[0];
     const opcionesEmpresas = empresas.map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
 
@@ -229,11 +195,7 @@ async function renderTab(tab) {
     async function cargarDocumentos(empresaId) {
       const { data: trabajadores } = await db.from('trabajadores').select('*').eq('empresa_id', empresaId);
       const div = document.getElementById('lista-documentos-trabajadores');
-      
-      if (!trabajadores || trabajadores.length === 0) {
-        div.innerHTML = `<p>No hay trabajadores registrados en esta empresa.</p>`;
-        return;
-      }
+      if (!trabajadores || trabajadores.length === 0) return div.innerHTML = `<p>No hay trabajadores registrados en esta empresa.</p>`;
 
       const { data: empresa } = await db.from('empresas').select('actividad').eq('id', empresaId).single();
       let reqs = [];
@@ -248,34 +210,28 @@ async function renderTab(tab) {
       let html = '';
       for (const t of trabajadores) {
         const { data: docsSubidos } = await db.from('documentos').select('*').eq('trabajador_id', t.id);
-        
         html += `
           <div style="border: 1px solid #ddd; padding: 15px; margin-bottom: 15px; border-radius: 8px;">
             <h3 style="margin-bottom:10px; color:var(--primary-green);">Trabajador: ${t.nombre} (DNI: ${t.dni})</h3>
-            <table>
-              <thead><tr><th>Requisito</th><th>Estado</th><th>Acción</th></tr></thead>
-              <tbody>
+            <table><thead><tr><th>Requisito</th><th>Estado</th><th>Acción</th></tr></thead><tbody>
                 ${reqs.map(req => {
                   const doc = docsSubidos.find(d => d.requisito === req);
                   const estado = doc ? doc.estado : 'Pendiente';
                   const color = estado === 'Aprobado' ? 'success' : (estado === 'Pendiente' ? 'warning' : 'danger');
-                  
+                  const cleanReq = req.replace(/[^a-zA-Z0-9]/g, '');
                   return `
                     <tr>
                       <td>${req}</td>
                       <td><span class="pill ${color}">${estado}</span></td>
                       <td>
                         ${doc && doc.archivo_url ? `<a href="${doc.archivo_url}" target="_blank" style="font-size:12px; color:blue;">Ver Archivo</a>` : ''}
-                        <input type="file" id="file-${t.id}-${req.replace(/\\s/g, '')}" style="display:none;" onchange="subirArchivo(event, ${t.id}, '${req}')">
-                        <button onclick="document.getElementById('file-${t.id}-${req.replace(/\\s/g, '')}').click()" style="padding:5px 10px; background:#eee; border:none; border-radius:5px; cursor:pointer; font-size:12px;">Subir</button>
+                        <input type="file" id="file-${t.id}-${cleanReq}" style="display:none;" onchange="subirArchivo(event, ${t.id}, '${req}')">
+                        <button onclick="document.getElementById('file-${t.id}-${cleanReq}').click()" style="padding:5px 10px; background:#eee; border:none; border-radius:5px; cursor:pointer; font-size:12px; margin-left:5px;">Subir</button>
                       </td>
-                    </tr>
-                  `;
+                    </tr>`;
                 }).join('')}
-              </tbody>
-            </table>
-          </div>
-        `;
+              </tbody></table>
+          </div>`;
       }
       div.innerHTML = html;
     }
@@ -288,16 +244,12 @@ async function renderTab(tab) {
     window.subirArchivo = async (event, trabajadorId, requisito) => {
       const file = event.target.files[0];
       if (!file) return;
-
       const fileExt = file.name.split('.').pop();
-      const fileName = `${trabajadorId}-${requisito.replace(/\\s/g, '')}-${Date.now()}.${fileExt}`;
+      const cleanReq = requisito.replace(/[^a-zA-Z0-9]/g, '');
+      const fileName = `${trabajadorId}-${cleanReq}-${Date.now()}.${fileExt}`;
 
-      const { data, error } = await db.storage.from('documentos').upload(fileName, file);
-
-      if (error) {
-        alert('Error al subir archivo: ' + error.message);
-        return;
-      }
+      const { error } = await db.storage.from('documentos').upload(fileName, file);
+      if (error) return alert('Error al subir archivo: ' + error.message);
 
       const { data: publicUrlData } = db.storage.from('documentos').getPublicUrl(fileName);
       const url = publicUrlData.publicUrl;
@@ -309,10 +261,167 @@ async function renderTab(tab) {
       } else {
         await db.from('documentos').insert([{ trabajador_id: trabajadorId, requisito: requisito, archivo_url: url, estado: 'Aprobado' }]);
       }
-
       alert('Archivo subido con éxito');
       renderTab('documentos');
     };
+  }
+
+  else if (tab === 'evaluacion') {
+    const { data: empresas } = await db.from('empresas').select('*');
+    const { data: trabajadores } = await db.from('trabajadores').select('*');
+    
+    const opcionesEmpresas = empresas.map(e => `<option value="${e.id}">${e.nombre}</option>`).join('');
+
+    container.innerHTML = `
+      <div class="card">
+        <h2>Nueva Evaluación de SST</h2>
+        <form class="form" id="form-evaluacion" style="grid-template-columns: 1fr 1fr;">
+          <label>Empresa contratista
+            <select id="eval-empresa" required><option value="">Seleccione...</option>${opcionesEmpresas}</select>
+          </label>
+          <label>Trabajador
+            <select id="eval-trabajador" required><option value="">Seleccione empresa primero...</option></select>
+          </label>
+          <label>Fecha de evaluación<input type="date" id="eval-fecha" value="${new Date().toISOString().split('T')[0]}" required></label>
+          <label>Prevencionista responsable<input type="text" id="eval-prevencionista" placeholder="Nombre completo" required></label>
+        </form>
+      </div>
+      
+      <div class="card" id="tabla-requisitos" style="display:none;">
+        <h2>Verificación de Requisitos</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Requisito</th><th>Estado</th><th>Observación</th></tr></thead>
+            <tbody id="cuerpo-requisitos"></tbody>
+          </table>
+        </div>
+        <button id="btn-guardar-evaluacion" style="margin-top:20px; padding:10px 20px; background:var(--primary-green); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Guardar Evaluación y Calcular</button>
+      </div>
+
+      <div class="card" id="resultado-evaluacion" style="display:none;">
+        <div id="texto-resultado-pdf" style="padding:20px; background:#fff; border:1px solid #ddd; border-radius:8px;">
+          <!-- Aquí se inyecta el resultado -->
+        </div>
+        <button id="btn-generar-pdf" style="margin-top:20px; padding:10px 20px; background:var(--primary-red); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Descargar Informe PDF</button>
+      </div>
+    `;
+
+    const selectEmpresa = document.getElementById('eval-empresa');
+    const selectTrabajador = document.getElementById('eval-trabajador');
+    
+    selectEmpresa.addEventListener('change', async () => {
+      const empId = selectEmpresa.value;
+      const filtrados = trabajadores.filter(t => t.empresa_id == empId);
+      selectTrabajador.innerHTML = filtrados.length ? filtrados.map(t => `<option value="${t.id}">${t.nombre} - DNI: ${t.dni}</option>`).join('') : '<option value="">No hay trabajadores</option>';
+      
+      const emp = empresas.find(e => e.id == empId);
+      let reqs = [];
+      if (emp.actividad === 'Todas las actividades') {
+        const { data } = await db.from('matriz_requisitos').select('requisito');
+        reqs = [...new Set(data.map(r => r.requisito))];
+      } else {
+        const { data } = await db.from('matriz_requisitos').select('requisito').eq('actividad', emp.actividad);
+        reqs = data.map(r => r.requisito);
+      }
+      
+      document.getElementById('cuerpo-requisitos').innerHTML = reqs.map(req => `
+        <tr>
+          <td>${req}</td>
+          <td>
+            <select class="estado-req" data-req="${req}">
+              <option value="Aprobado">Aprobado</option>
+              <option value="Observado">Observado</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Vencido">Vencido</option>
+              <option value="No Aplica">No Aplica</option>
+            </select>
+          </td>
+          <td><input type="text" class="obs-req" data-req="${req}" placeholder="Opcional"></td>
+        </tr>
+      `).join('');
+      
+      document.getElementById('tabla-requisitos').style.display = 'block';
+      document.getElementById('resultado-evaluacion').style.display = 'none';
+    });
+
+    document.getElementById('btn-guardar-evaluacion').addEventListener('click', async () => {
+      const empId = selectEmpresa.value;
+      const trabId = selectTrabajador.value;
+      const fecha = document.getElementById('eval-fecha').value;
+      const prevencionista = document.getElementById('eval-prevencionista').value;
+      const nombreEmpresa = empresas.find(e => e.id == empId)?.nombre;
+      const nombreTrabajador = trabajadores.find(t => t.id == trabId)?.nombre;
+      const dniTrabajador = trabajadores.find(t => t.id == trabId)?.dni;
+      const actividadEmpresa = empresas.find(e => e.id == empId)?.actividad;
+      
+      if (!empId || !trabId || !prevencionista) return alert('Complete todos los campos');
+
+      const selects = document.querySelectorAll('.estado-req');
+      let totalAplicables = 0;
+      let incumplidos = 0;
+      let detalles = [];
+
+      selects.forEach(sel => {
+        const estado = sel.value;
+        const req = sel.getAttribute('data-req');
+        const obs = document.querySelector(`.obs-req[data-req="${req}"]`).value;
+        
+        if (estado !== 'No Aplica') {
+          totalAplicables++;
+          if (estado !== 'Aprobado') incumplidos++;
+        }
+        detalles.push({ requisito: req, estado, observacion: obs });
+      });
+
+      const cumplimiento = totalAplicables > 0 ? ((totalAplicables - incumplidos) / totalAplicables) * 100 : 0;
+      const incumplimiento = totalAplicables > 0 ? (incumplidos / totalAplicables) * 100 : 0;
+
+      const { data: evalGuardada, error } = await db.from('evaluaciones').insert([{
+        empresa_id: empId, trabajador_id: trabId, actividad: actividadEmpresa,
+        fecha_evaluacion: fecha, prevencionista, 
+        porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: incumplimiento
+      }]).select().single();
+
+      if (error) return alert('Error al guardar: ' + error.message);
+
+      await db.from('evaluacion_detalle').insert(detalles.map(d => ({ evaluacion_id: evalGuardada.id, ...d })));
+
+      document.getElementById('resultado-evaluacion').style.display = 'block';
+      document.getElementById('texto-resultado-pdf').innerHTML = `
+        <div style="text-align:center; margin-bottom:20px;">
+          <h2 style="color:var(--primary-red); margin:0;">CONTROL SST - INFORME DE EVALUACIÓN</h2>
+          <p style="margin:5px 0;">Agro Industrial Paramonga S.A.</p>
+        </div>
+        <p><strong>Empresa contratista:</strong> ${nombreEmpresa}</p>
+        <p><strong>Trabajador:</strong> ${nombreTrabajador} (DNI: ${dniTrabajador})</p>
+        <p><strong>Actividad:</strong> ${actividadEmpresa}</p>
+        <p><strong>Fecha:</strong> ${fecha}</p>
+        <p><strong>Prevencionista:</strong> ${prevencionista}</p>
+        <hr style="margin:15px 0;">
+        <p><strong>Total requisitos aplicables:</strong> ${totalAplicables}</p>
+        <p><strong>Aprobados:</strong> ${totalAplicables - incumplidos}</p>
+        <p><strong>Incumplidos:</strong> ${incumplidos}</p>
+        <h3 style="color:var(--primary-green);">Cumplimiento: ${cumplimiento.toFixed(1)}%</h3>
+        <h3 style="color:var(--primary-red);">Incumplimiento: ${incumplimiento.toFixed(1)}%</h3>
+        <p style="margin-top:10px;"><em>Meta del proyecto: Reducir el incumplimiento a un 20%.</em></p>
+        <div style="margin-top:40px; display:flex; justify-content:space-between;">
+          <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Prevencionista</div>
+          <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Jefe SST</div>
+        </div>
+      `;
+
+      document.getElementById('btn-generar-pdf').addEventListener('click', () => {
+        const element = document.getElementById('texto-resultado-pdf');
+        const opt = {
+          margin:       10,
+          filename:     `Evaluacion_SST_${nombreEmpresa.replace(/\s/g, '_')}.pdf`,
+          image:        { type: 'jpeg', quality: 0.98 },
+          html2canvas:  { scale: 2 },
+          jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        };
+        html2pdf().set(opt).from(element).save();
+      });
+    });
   }
 
   else if (tab === 'requisitos') {
