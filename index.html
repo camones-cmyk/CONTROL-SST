@@ -15,7 +15,7 @@
       <p>Gestión documental de contratistas</p>
       <form id="login-form">
         <label for="usuario">Usuario</label>
-        <input type="text" id="usuario" placeholder="Ingrese su usuario" required />
+        <input type="text" id="usuario" placeholder="Ingrese su usuario o RUC" required />
         <label for="clave">Contraseña</label>
         <input type="password" id="clave" placeholder="Ingrese su contraseña" required />
         <button type="submit">Ingresar</button>
@@ -62,8 +62,10 @@
     </div>
   </div>
 
-  <!-- Script de Supabase -->
+  <!-- Scripts -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Librería para generar PDFs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
