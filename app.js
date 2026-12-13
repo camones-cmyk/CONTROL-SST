@@ -57,7 +57,6 @@ window.switchTab = (tab) => {
   renderTab(tab);
 };
 
-// LISTA DE ACTIVIDADES ACTUALIZADA SEGÚN TU NUEVO EXCEL
 const ACTIVIDADES = [
   'Todas las actividades', 
   'Mantenimiento mecánico', 
