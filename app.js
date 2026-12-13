@@ -57,9 +57,16 @@ window.switchTab = (tab) => {
   renderTab(tab);
 };
 
+// LISTA DE ACTIVIDADES ACTUALIZADA SEGÚN TU NUEVO EXCEL
 const ACTIVIDADES = [
-  'Todas las actividades', 'Mantenimiento mecánico', 'Trabajo en altura', 'Trabajo en caliente', 
-  'Trabajo eléctrico', 'Espacios confinados', 'Limpieza industrial', 'Izaje de cargas'
+  'Todas las actividades', 
+  'Mantenimiento mecánico', 
+  'Trabajo eléctrico', 
+  'Trabajo en altura', 
+  'Trabajo en caliente', 
+  'Espacios confinados', 
+  'Pintura industrial', 
+  'Izaje de cargas'
 ];
 
 async function renderTab(tab) {
@@ -414,7 +421,7 @@ async function renderTab(tab) {
         <p><strong>Fecha:</strong> ${fecha}</p>
         <p><strong>Prevencionista:</strong> ${prevencionista}</p>
         <hr style="margin:15px 0;">
-        <p><strong>Total Evaluado:</strong> ${totalEvaluados} (de los 8 requisitos)</p>
+        <p><strong>Total Evaluado:</strong> ${totalEvaluados} (de los requisitos aplicables)</p>
         <p><strong>Requisitos Incumplidos:</strong> ${incumplidos}</p>
         <h3 style="color:var(--primary-red);">Índice de Incumplimiento (IC): ${ic.toFixed(1)}%</h3>
         <h3 style="color:var(--primary-green);">Nivel de Cumplimiento: ${cumplimiento.toFixed(1)}%</h3>
