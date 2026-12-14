@@ -450,7 +450,6 @@ async function renderTab(tab) {
       return container.innerHTML = `<div class="card"><p>Aún no hay evaluaciones registradas para mostrar resultados.</p></div>`;
     }
 
-    // --- 1. CÁLCULO MENSUAL GLOBAL ---
     const mesesData = {};
     evaluaciones.forEach(ev => {
       const fecha = new Date(ev.fecha_evaluacion);
@@ -487,7 +486,6 @@ async function renderTab(tab) {
     }
     const iiGlobal = sumTotal > 0 ? (sumIncumplidos / sumTotal) * 100 : 0;
 
-    // --- 2. CÁLCULO POR CONTRATA ---
     const contratasData = {};
     evaluaciones.forEach(ev => {
       const nombreEmp = empresas.find(e => e.id === ev.empresa_id)?.nombre || 'Desconocida';
@@ -569,4 +567,6 @@ async function renderTab(tab) {
   else if (tab === 'requisitos') {
     const { data: reqs } = await db.from('matriz_requisitos').select('*');
     let thead = `<tr><th>Requisitos de SST</th>${ACTIVIDADES.filter(a => a !== 'Todas las actividades').map(a => `<th>${a}</th>`).join('')}</tr>`;
-    let t
+    let tbody = [...new Set(reqs.map(r => r.requisito))].map(reqName => {
+      let row = `<tr><td>${reqName}</td>`;
+      ACTIVIDADES.filter(a => a !== 'Todas las actividades').forEach(
