@@ -569,4 +569,19 @@ async function renderTab(tab) {
     let thead = `<tr><th>Requisitos de SST</th>${ACTIVIDADES.filter(a => a !== 'Todas las actividades').map(a => `<th>${a}</th>`).join('')}</tr>`;
     let tbody = [...new Set(reqs.map(r => r.requisito))].map(reqName => {
       let row = `<tr><td>${reqName}</td>`;
-      ACTIVIDADES.filter(a => a !== 'Todas las actividades').forEach(
+      ACTIVIDADES.filter(a => a !== 'Todas las actividades').forEach(act => {
+        const aplica = reqs.some(r => r.requisito === reqName && r.actividad === act);
+        row += `<td style="text-align:center;">${aplica ? '<span class="pill success">X</span>' : '-'}</td>`;
+      });
+      return row + `</tr>`;
+    }).join('');
+
+    container.innerHTML = `<div class="card"><h2>Matriz de Requisitos</h2><div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div></div>`;
+  }
+  
+  else if (tab === 'panel') {
+     container.innerHTML = `<div class="card"><h2>Bienvenido al Panel de Control</h2><p>Selecciona una opción del menú izquierdo para gestionar la información.</p></div>`;
+  } else {
+    container.innerHTML = `<div class="card"><h2>Sección en construcción</h2><p>Esta vista estará disponible próximamente.</p></div>`;
+  }
+}
