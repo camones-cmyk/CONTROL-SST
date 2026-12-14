@@ -289,7 +289,7 @@ async function renderTab(tab) {
       </div>
       
       <div class="card" id="tabla-requisitos" style="display:none;">
-        <h2>Verificación de Requisitos (Indicador IC)</h2>
+        <h2>Verificación de Requisitos (Índice II)</h2>
         <p style="margin-bottom:15px; font-size:14px; color:#666;">Marque el porcentaje de cumplimiento del documento. Si no aplica, marque la casilla NA. <strong>Fórmula: Requisitos Incumplidos / Total Evaluado × 100.</strong></p>
         <div class="table-wrap">
           <table>
@@ -297,7 +297,7 @@ async function renderTab(tab) {
             <tbody id="cuerpo-requisitos"></tbody>
           </table>
         </div>
-        <button id="btn-guardar-evaluacion" style="margin-top:20px; padding:10px 20px; background:var(--primary-green); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Calcular IC y Guardar</button>
+        <button id="btn-guardar-evaluacion" style="margin-top:20px; padding:10px 20px; background:var(--primary-green); color:white; border:none; border-radius:8px; cursor:pointer; font-weight:bold;">Calcular II y Guardar</button>
       </div>
 
       <div class="card" id="resultado-evaluacion" style="display:none;">
@@ -391,13 +391,13 @@ async function renderTab(tab) {
 
       if (totalEvaluados === 0) return alert('Debes evaluar al menos un requisito (no todos pueden ser "No Aplica").');
 
-      const ic = (incumplidos / totalEvaluados) * 100;
-      const cumplimiento = 100 - ic; 
+      const ii = (incumplidos / totalEvaluados) * 100;
+      const cumplimiento = 100 - ii; 
 
       const { data: evalGuardada, error } = await db.from('evaluaciones').insert([{
         empresa_id: empId, trabajador_id: trabId, actividad: actividadEmpresa,
         fecha_evaluacion: fecha, prevencionista, 
-        porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: ic
+        porcentaje_cumplimiento: cumplimiento, porcentaje_incumplimiento: ii
       }]).select().single();
 
       if (error) return alert('Error al guardar en base de datos: ' + error.message);
@@ -418,9 +418,9 @@ async function renderTab(tab) {
         <hr style="margin:15px 0;">
         <p><strong>Total Evaluado:</strong> ${totalEvaluados} (de los requisitos aplicables)</p>
         <p><strong>Requisitos Incumplidos:</strong> ${incumplidos}</p>
-        <h3 style="color:var(--primary-red);">Índice de Incumplimiento (IC): ${ic.toFixed(1)}%</h3>
+        <h3 style="color:var(--primary-red);">Índice de Incumplimiento (II): ${ii.toFixed(1)}%</h3>
         <h3 style="color:var(--primary-green);">Nivel de Cumplimiento: ${cumplimiento.toFixed(1)}%</h3>
-        <p style="margin-top:10px;"><em>Meta del proyecto: Reducir el IC a un 20%.</em></p>
+        <p style="margin-top:10px;"><em>Meta del proyecto: Reducir el II a un 20%.</em></p>
         <div style="margin-top:40px; display:flex; justify-content:space-between;">
           <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Prevencionista</div>
           <div style="text-align:center; border-top:1px solid #000; width:40%; padding-top:5px;">Firma Jefe SST</div>
@@ -448,16 +448,9 @@ async function renderTab(tab) {
       return container.innerHTML = `<div class="card"><p>Aún no hay evaluaciones registradas para mostrar resultados.</p></div>`;
     }
 
-    let sumaIC = 0;
-    evaluaciones.forEach(ev => sumaIC += ev.porcentaje_incumplimiento);
-    const icPromedio = sumaIC / evaluaciones.length;
-
-    const meta = 20;
-    const alcanzoMeta = icPromedio <= meta;
-    const colorMeta = alcanzoMeta ? 'success' : 'danger';
-    const textoMeta = alcanzoMeta ? '¡Meta Alcanzada!' : 'Meta No Alcanzada';
-    const icInicial = 68;
-    const reduccion = icInicial - icPromedio;
+    let sumaII = 0;
+    evaluaciones.forEach(ev => sumaII += ev.porcentaje_incumplimiento);
+    const iiPromedio = sumaII / evaluaciones.length;
 
     const meses = {};
     evaluaciones.forEach(ev => {
@@ -470,13 +463,13 @@ async function renderTab(tab) {
 
     let tablaMensual = '';
     for (const [mes, data] of Object.entries(meses)) {
-      const icMes = data.suma / data.count;
-      const colorMes = icMes <= 20 ? 'success' : (icMes <= 50 ? 'warning' : 'danger');
+      const iiMes = data.suma / data.count;
+      const colorMes = iiMes <= 20 ? 'success' : (iiMes <= 50 ? 'warning' : 'danger');
       tablaMensual += `
         <tr>
           <td style="text-transform: capitalize;">${mes}</td>
           <td>${data.count}</td>
-          <td><span class="pill ${colorMes}">${icMes.toFixed(1)}%</span></td>
+          <td><span class="pill ${colorMes}">${iiMes.toFixed(1)}%</span></td>
         </tr>
       `;
     }
@@ -484,40 +477,22 @@ async function renderTab(tab) {
     container.innerHTML = `
       <div class="stats">
         <div class="stat">
-          <span>🎯</span>
-          <strong>${meta}%</strong>
-          <small>Meta de Incumplimiento</small>
-        </div>
-        <div class="stat">
-          <span>📉</span>
-          <strong>${icInicial}%</strong>
-          <small>Indicador Inicial</small>
-        </div>
-        <div class="stat">
           <span>📊</span>
-          <strong>${icPromedio.toFixed(1)}%</strong>
-          <small>IC Actual (General)</small>
+          <strong>${iiPromedio.toFixed(1)}%</strong>
+          <small>II Promedio General</small>
         </div>
         <div class="stat">
-          <span>${alcanzoMeta ? '✅' : '⚠️'}</span>
-          <strong class="pill ${colorMeta}">${textoMeta}</strong>
-          <small>Estado del Proyecto</small>
+          <span>📝</span>
+          <strong>${evaluaciones.length}</strong>
+          <small>Evaluaciones Realizadas</small>
         </div>
-      </div>
-
-      <div class="card">
-        <h2>Comparación con el Indicador Inicial</h2>
-        <p>El indicador inicial de incumplimiento era del <strong>${icInicial}%</strong>.</p>
-        <p>Con la implementación de la plataforma, el IC actual es de <strong>${icPromedio.toFixed(1)}%</strong>.</p>
-        <p>Esto representa una <strong>reducción de ${reduccion.toFixed(1)} puntos porcentuales</strong>.</p>
-        ${reduccion > 0 ? '<p style="color:var(--primary-green);">✅ Se ha logrado una mejora significativa.</p>' : '<p style="color:var(--primary-red);">⚠️ Aún no se supera el indicador inicial.</p>'}
       </div>
 
       <div class="card">
         <h2>Evaluación Mensual (Histórico)</h2>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Mes</th><th>Evaluaciones Realizadas</th><th>IC Mensual</th></tr></thead>
+            <thead><tr><th>Mes</th><th>Evaluaciones Realizadas</th><th>II Mensual</th></tr></thead>
             <tbody>${tablaMensual}</tbody>
           </table>
         </div>
