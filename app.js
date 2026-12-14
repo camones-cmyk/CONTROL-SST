@@ -443,59 +443,125 @@ async function renderTab(tab) {
 
   else if (tab === 'resultados') {
     const { data: evaluaciones } = await db.from('evaluaciones').select('*');
+    const { data: detalles } = await db.from('evaluacion_detalle').select('*');
+    const { data: empresas } = await db.from('empresas').select('*');
     
     if (!evaluaciones || evaluaciones.length === 0) {
       return container.innerHTML = `<div class="card"><p>Aún no hay evaluaciones registradas para mostrar resultados.</p></div>`;
     }
 
-    let sumaII = 0;
-    evaluaciones.forEach(ev => sumaII += ev.porcentaje_incumplimiento);
-    const iiPromedio = sumaII / evaluaciones.length;
-
-    const meses = {};
+    // --- 1. CÁLCULO MENSUAL GLOBAL ---
+    const mesesData = {};
     evaluaciones.forEach(ev => {
       const fecha = new Date(ev.fecha_evaluacion);
       const mesAnio = fecha.toLocaleString('es-PE', { month: 'long', year: 'numeric' });
-      if (!meses[mesAnio]) meses[mesAnio] = { suma: 0, count: 0 };
-      meses[mesAnio].suma += ev.porcentaje_incumplimiento;
-      meses[mesAnio].count++;
+      if (!mesesData[mesAnio]) mesesData[mesAnio] = { totalRequisitos: 0, incumplidos: 0 };
+      
+      const evDetalles = detalles.filter(d => d.evaluacion_id === ev.id);
+      const aplicables = evDetalles.filter(d => d.estado !== 'No Aplica');
+      const incumplidos = aplicables.filter(d => d.porcentaje < 100);
+      
+      mesesData[mesAnio].totalRequisitos += aplicables.length;
+      mesesData[mesAnio].incumplidos += incumplidos.length;
     });
 
+    let sumTotal = 0;
+    let sumIncumplidos = 0;
     let tablaMensual = '';
-    for (const [mes, data] of Object.entries(meses)) {
-      const iiMes = data.suma / data.count;
+
+    for (const [mes, data] of Object.entries(mesesData)) {
+      const iiMes = data.totalRequisitos > 0 ? (data.incumplidos / data.totalRequisitos) * 100 : 0;
       const colorMes = iiMes <= 20 ? 'success' : (iiMes <= 50 ? 'warning' : 'danger');
+      
+      sumTotal += data.totalRequisitos;
+      sumIncumplidos += data.incumplidos;
+
       tablaMensual += `
         <tr>
-          <td style="text-transform: capitalize;">${mes}</td>
-          <td>${data.count}</td>
-          <td><span class="pill ${colorMes}">${iiMes.toFixed(1)}%</span></td>
+          <td style="text-transform: capitalize; font-weight: bold; background: #f9f9f9;">${mes}</td>
+          <td style="text-align: center;">${data.totalRequisitos}</td>
+          <td style="text-align: center;">${data.incumplidos}</td>
+          <td style="text-align: center;"><span class="pill ${colorMes}">${iiMes.toFixed(1)}%</span></td>
+        </tr>
+      `;
+    }
+    const iiGlobal = sumTotal > 0 ? (sumIncumplidos / sumTotal) * 100 : 0;
+
+    // --- 2. CÁLCULO POR CONTRATA ---
+    const contratasData = {};
+    evaluaciones.forEach(ev => {
+      const nombreEmp = empresas.find(e => e.id === ev.empresa_id)?.nombre || 'Desconocida';
+      if (!contratasData[nombreEmp]) contratasData[nombreEmp] = { totalRequisitos: 0, incumplidos: 0 };
+      
+      const evDetalles = detalles.filter(d => d.evaluacion_id === ev.id);
+      const aplicables = evDetalles.filter(d => d.estado !== 'No Aplica');
+      const incumplidos = aplicables.filter(d => d.porcentaje < 100);
+      
+      contratasData[nombreEmp].totalRequisitos += aplicables.length;
+      contratasData[nombreEmp].incumplidos += incumplidos.length;
+    });
+
+    let tablaContratas = '';
+    for (const [nombre, data] of Object.entries(contratasData)) {
+      const iiContrata = data.totalRequisitos > 0 ? (data.incumplidos / data.totalRequisitos) * 100 : 0;
+      const colorContrata = iiContrata <= 20 ? 'success' : (iiContrata <= 50 ? 'warning' : 'danger');
+      
+      tablaContratas += `
+        <tr>
+          <td style="font-weight: bold;">${nombre}</td>
+          <td style="text-align: center;">${data.totalRequisitos}</td>
+          <td style="text-align: center;">${data.incumplidos}</td>
+          <td style="text-align: center;"><span class="pill ${colorContrata}">${iiContrata.toFixed(1)}%</span></td>
         </tr>
       `;
     }
 
     container.innerHTML = `
-      <div class="stats">
-        <div class="stat">
-          <span>📊</span>
-          <strong>${iiPromedio.toFixed(1)}%</strong>
-          <small>II Promedio General</small>
-        </div>
-        <div class="stat">
-          <span>📝</span>
-          <strong>${evaluaciones.length}</strong>
-          <small>Evaluaciones Realizadas</small>
+      <div class="card">
+        <h2 style="text-align: center; color: #2a7b9b; border-bottom: 2px solid #2a7b9b; padding-bottom: 10px; margin-bottom: 20px;">CUADRO DE INDICADOR DE INCUMPLIMIENTO MENSUAL</h2>
+        <div class="table-wrap">
+          <table style="border: 1px solid #ccc;">
+            <thead style="background-color: #6aa9c4; color: white;">
+              <tr>
+                <th style="padding: 15px; border: 1px solid #fff;">Mes</th>
+                <th style="padding: 15px; border: 1px solid #fff;">Total de requisitos evaluados</th>
+                <th style="padding: 15px; border: 1px solid #fff;">Número de requisitos incumplidos</th>
+                <th style="padding: 15px; border: 1px solid #fff;">Indicador de incumplimiento</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tablaMensual}
+            </tbody>
+            <tfoot style="background-color: #e0f0f5; font-weight: bold;">
+              <tr>
+                <td colspan="3" style="text-align: center; padding: 15px; border: 1px solid #fff;">Promedio total</td>
+                <td style="text-align: center; padding: 15px; border: 1px solid #fff; font-size: 18px; color: #d32f2f;">${iiGlobal.toFixed(1)}%</td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
       </div>
 
       <div class="card">
-        <h2>Evaluación Mensual (Histórico)</h2>
+        <h2 style="text-align: center; color: #2a7b9b; border-bottom: 2px solid #2a7b9b; padding-bottom: 10px; margin-bottom: 20px;">RENDIMIENTO POR CONTRATA</h2>
         <div class="table-wrap">
-          <table>
-            <thead><tr><th>Mes</th><th>Evaluaciones Realizadas</th><th>II Mensual</th></tr></thead>
-            <tbody>${tablaMensual}</tbody>
+          <table style="border: 1px solid #ccc;">
+            <thead style="background-color: #f4b41a; color: white;">
+              <tr>
+                <th style="padding: 15px; border: 1px solid #fff;">Empresa Contratista</th>
+                <th style="padding: 15px; border: 1px solid #fff;">Total evaluados</th>
+                <th style="padding: 15px; border: 1px solid #fff;">Incumplidos</th>
+                <th style="padding: 15px; border: 1px solid #fff;">II Individual</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tablaContratas}
+            </tbody>
           </table>
         </div>
+        <p style="margin-top: 15px; font-size: 12px; color: #666; text-align: center;">
+          * Este cuadro te permite ver qué contratista tiene un mayor índice de incumplimiento.
+        </p>
       </div>
     `;
   }
@@ -503,21 +569,4 @@ async function renderTab(tab) {
   else if (tab === 'requisitos') {
     const { data: reqs } = await db.from('matriz_requisitos').select('*');
     let thead = `<tr><th>Requisitos de SST</th>${ACTIVIDADES.filter(a => a !== 'Todas las actividades').map(a => `<th>${a}</th>`).join('')}</tr>`;
-    let tbody = [...new Set(reqs.map(r => r.requisito))].map(reqName => {
-      let row = `<tr><td>${reqName}</td>`;
-      ACTIVIDADES.filter(a => a !== 'Todas las actividades').forEach(act => {
-        const aplica = reqs.some(r => r.requisito === reqName && r.actividad === act);
-        row += `<td style="text-align:center;">${aplica ? '<span class="pill success">X</span>' : '-'}</td>`;
-      });
-      return row + `</tr>`;
-    }).join('');
-
-    container.innerHTML = `<div class="card"><h2>Matriz de Requisitos</h2><div class="table-wrap"><table><thead>${thead}</thead><tbody>${tbody}</tbody></table></div></div>`;
-  }
-  
-  else if (tab === 'panel') {
-     container.innerHTML = `<div class="card"><h2>Bienvenido al Panel de Control</h2><p>Selecciona una opción del menú izquierdo para gestionar la información.</p></div>`;
-  } else {
-    container.innerHTML = `<div class="card"><h2>Sección en construcción</h2><p>Esta vista estará disponible próximamente.</p></div>`;
-  }
-}
+    let t
