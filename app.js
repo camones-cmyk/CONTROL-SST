@@ -37,7 +37,8 @@ function renderSidebar() {
   const tabs = [
     ['panel', '📊', 'Panel general'], ['empresas', '🏭', 'Empresas'],
     ['trabajadores', '👷', 'Trabajadores'], ['documentos', '📋', 'Documentos SST'],
-    ['evaluacion', '📝', 'Evaluación de Cumplimiento'], 
+    ['evaluacion', '📝', 'Evaluación Mensual'], 
+    ['resultados', '📈', 'Panel de Resultados'],
     ['autorizaciones', '🛡️', 'Autorizaciones'], ['requisitos', '⚙️', 'Requisitos'],
     ['configuracion', '⚙️', 'Configuración']
   ];
@@ -45,7 +46,7 @@ function renderSidebar() {
   nav.innerHTML = tabs
     .filter(([id]) => {
       if (sesion.rol === 'admin') return true;
-      return !['empresas', 'requisitos', 'configuracion', 'evaluacion'].includes(id); 
+      return !['empresas', 'requisitos', 'configuracion', 'evaluacion', 'resultados'].includes(id); 
     })
     .map(([id, icon, label]) => `<button class="nav ${currentTab === id ? 'active' : ''}" onclick="switchTab('${id}')"><span>${icon}</span> ${label}</button>`)
     .join('') + `<div class="side-note">Agro Industrial Paramonga S.A.</div>`;
@@ -58,18 +59,13 @@ window.switchTab = (tab) => {
 };
 
 const ACTIVIDADES = [
-  'Todas las actividades', 
-  'Mantenimiento mecánico', 
-  'Trabajo eléctrico', 
-  'Trabajo en altura', 
-  'Trabajo en caliente', 
-  'Espacios confinados', 
-  'Pintura industrial', 
-  'Izaje de cargas'
+  'Todas las actividades', 'Mantenimiento mecánico', 'Trabajo eléctrico', 
+  'Trabajo en altura', 'Trabajo en caliente', 'Espacios confinados', 
+  'Pintura industrial', 'Izaje de cargas'
 ];
 
 async function renderTab(tab) {
-  const titles = { panel: 'Panel general', empresas: 'Empresas contratistas', trabajadores: 'Trabajadores', documentos: 'Documentos SST', evaluacion: 'Evaluación de Cumplimiento', autorizaciones: 'Autorizaciones', requisitos: 'Requisitos SST', configuracion: 'Configuración' };
+  const titles = { panel: 'Panel general', empresas: 'Empresas contratistas', trabajadores: 'Trabajadores', documentos: 'Documentos SST', evaluacion: 'Evaluación Mensual', resultados: 'Panel de Resultados', autorizaciones: 'Autorizaciones', requisitos: 'Requisitos SST', configuracion: 'Configuración' };
   document.getElementById('page-title').textContent = titles[tab] || 'Panel';
   const container = document.getElementById('tab-content');
   container.innerHTML = '<p>Cargando datos...</p>';
@@ -443,6 +439,90 @@ async function renderTab(tab) {
         html2pdf().set(opt).from(element).save();
       });
     });
+  }
+
+  else if (tab === 'resultados') {
+    const { data: evaluaciones } = await db.from('evaluaciones').select('*');
+    
+    if (!evaluaciones || evaluaciones.length === 0) {
+      return container.innerHTML = `<div class="card"><p>Aún no hay evaluaciones registradas para mostrar resultados.</p></div>`;
+    }
+
+    let sumaIC = 0;
+    evaluaciones.forEach(ev => sumaIC += ev.porcentaje_incumplimiento);
+    const icPromedio = sumaIC / evaluaciones.length;
+
+    const meta = 20;
+    const alcanzoMeta = icPromedio <= meta;
+    const colorMeta = alcanzoMeta ? 'success' : 'danger';
+    const textoMeta = alcanzoMeta ? '¡Meta Alcanzada!' : 'Meta No Alcanzada';
+    const icInicial = 68;
+    const reduccion = icInicial - icPromedio;
+
+    const meses = {};
+    evaluaciones.forEach(ev => {
+      const fecha = new Date(ev.fecha_evaluacion);
+      const mesAnio = fecha.toLocaleString('es-PE', { month: 'long', year: 'numeric' });
+      if (!meses[mesAnio]) meses[mesAnio] = { suma: 0, count: 0 };
+      meses[mesAnio].suma += ev.porcentaje_incumplimiento;
+      meses[mesAnio].count++;
+    });
+
+    let tablaMensual = '';
+    for (const [mes, data] of Object.entries(meses)) {
+      const icMes = data.suma / data.count;
+      const colorMes = icMes <= 20 ? 'success' : (icMes <= 50 ? 'warning' : 'danger');
+      tablaMensual += `
+        <tr>
+          <td style="text-transform: capitalize;">${mes}</td>
+          <td>${data.count}</td>
+          <td><span class="pill ${colorMes}">${icMes.toFixed(1)}%</span></td>
+        </tr>
+      `;
+    }
+
+    container.innerHTML = `
+      <div class="stats">
+        <div class="stat">
+          <span>🎯</span>
+          <strong>${meta}%</strong>
+          <small>Meta de Incumplimiento</small>
+        </div>
+        <div class="stat">
+          <span>📉</span>
+          <strong>${icInicial}%</strong>
+          <small>Indicador Inicial</small>
+        </div>
+        <div class="stat">
+          <span>📊</span>
+          <strong>${icPromedio.toFixed(1)}%</strong>
+          <small>IC Actual (General)</small>
+        </div>
+        <div class="stat">
+          <span>${alcanzoMeta ? '✅' : '⚠️'}</span>
+          <strong class="pill ${colorMeta}">${textoMeta}</strong>
+          <small>Estado del Proyecto</small>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Comparación con el Indicador Inicial</h2>
+        <p>El indicador inicial de incumplimiento era del <strong>${icInicial}%</strong>.</p>
+        <p>Con la implementación de la plataforma, el IC actual es de <strong>${icPromedio.toFixed(1)}%</strong>.</p>
+        <p>Esto representa una <strong>reducción de ${reduccion.toFixed(1)} puntos porcentuales</strong>.</p>
+        ${reduccion > 0 ? '<p style="color:var(--primary-green);">✅ Se ha logrado una mejora significativa.</p>' : '<p style="color:var(--primary-red);">⚠️ Aún no se supera el indicador inicial.</p>'}
+      </div>
+
+      <div class="card">
+        <h2>Evaluación Mensual (Histórico)</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Mes</th><th>Evaluaciones Realizadas</th><th>IC Mensual</th></tr></thead>
+            <tbody>${tablaMensual}</tbody>
+          </table>
+        </div>
+      </div>
+    `;
   }
 
   else if (tab === 'requisitos') {
